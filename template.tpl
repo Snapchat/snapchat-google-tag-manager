@@ -378,6 +378,12 @@ var makeTableMap = require('makeTableMap');
 var sendPixel = require('sendPixel');
 var setInWindow = require('setInWindow');
 
+var EVENT_FIELDS = [
+  'price', 'currency', 'item_ids', 'item_category', 'number_items',
+  'transaction_id', 'client_dedup_id', 'description', 'level',
+  'search_string', 'sign_up_method', 'success', 'payment_info_available'
+];
+
 function mergeObjects() {
     var res = {};
     for(var i = 0; i < arguments.length; ++i) {
@@ -424,6 +430,14 @@ function bootstrap() {
     initData.event_tag = undefined;
     if (!trackData.event_tag) {
       trackData.event_tag = additionalInitData.event_tag;
+    }
+    // Init data applies to every later event for the pixel on the page, so a
+    // tag's own event fields go only on its track call. Values from the
+    // Additional Initialization Data table stay in init.
+    for (var i = 0; i < EVENT_FIELDS.length; i++) {
+      if (additionalInitData[EVENT_FIELDS[i]] === undefined) {
+        initData[EVENT_FIELDS[i]] = undefined;
+      }
     }
   }
 
@@ -861,6 +875,12 @@ scenarios:
   code: "mock('copyFromWindow', function() {});\nmock('setInWindow', function() {});\nmock('createQueue', function() {});\nmock('getUrl', function() { return 'https://example.com'; });\n\nrunCode({\n  event_type: 'PAGE_VIEW'\n});\n\nassertApi('gtmOnFailure').wasCalled();\nassertApi('gtmOnSuccess').wasNotCalled();"
 - name: "Still loads Pixel JS for a later tag after a missing Pixel ID"
   code: "var pixelId = '00000000-0000-0000-0000-000000000000';\nvar windowSnaptr;\nvar injectCount = 0;\nvar calls = [];\nfunction recordCall(command, id, eventTypeOrParams, eventParams) {\n  calls.push({\n    command: command,\n    params: command === 'init' ? eventTypeOrParams : eventParams\n  });\n}\nmock('copyFromWindow', function(key) {\n  if (key === 'snaptr') {\n    return windowSnaptr;\n  }\n});\nmock('setInWindow', function(key) {\n  if (key === 'snaptr') {\n    windowSnaptr = recordCall;\n  }\n});\nmock('createQueue', function() {});\nmock('injectScript', function(url, onSuccess) {\n  injectCount++;\n  onSuccess();\n});\nmock('getUrl', function() { return 'https://example.com'; });\n\n// A tag without a Pixel ID must not leave a snaptr stub behind,\n// or the next tag would skip loading Pixel JS.\nrunCode({event_type: 'PAGE_VIEW'});\nassertThat(windowSnaptr).isUndefined();\nassertThat(injectCount).isEqualTo(0);\nassertApi('gtmOnFailure').wasCalled();\nassertApi('gtmOnSuccess').wasNotCalled();\nrunCode({pixel_id: pixelId, event_type: 'PURCHASE'});\nassertThat(injectCount).isEqualTo(1);\nassertThat(calls.length).isEqualTo(2);\nassertApi('gtmOnSuccess').wasCalled();"
+- name: "Event fields stay out of init and later page views"
+  code: "var pixelId = '00000000-0000-0000-0000-000000000000';\nvar calls = [];\nmock('copyFromWindow', function(key) {\n  if (key === 'snaptr') {\n    return function(command, id, eventTypeOrParams, eventParams) {\n      calls.push({\n        command: command,\n        pixelId: id,\n        eventType: command === 'track' ? eventTypeOrParams : undefined,\n        params: command === 'init' ? eventTypeOrParams : eventParams\n      });\n    };\n  }\n});\nmock('createQueue', function() {});\nmock('setInWindow', function() {});\nmock('getUrl', function() { return 'https://example.com/product'; });\n\nrunCode({\n  pixel_id: pixelId,\n  event_type: 'PURCHASE',\n  price: '42.50',\n  currency: 'CHF',\n  item_ids: 'sku-1',\n  item_category: 'shoes',\n  number_items: '1',\n  transaction_id: 'order-1',\n  client_dedup_id: 'dedup-1',\n  user_hashed_email: 'hashed-email'\n});\nrunCode({pixel_id: pixelId, event_type: 'PAGE_VIEW'});\n\nassertThat(calls.length).isEqualTo(4);\nassertThat(calls[0].command).isEqualTo('init');\nassertThat(calls[0].params.price).isEqualTo(undefined);\nassertThat(calls[0].params.currency).isEqualTo(undefined);\nassertThat(calls[0].params.item_ids).isEqualTo(undefined);\nassertThat(calls[0].params.item_category).isEqualTo(undefined);\nassertThat(calls[0].params.number_items).isEqualTo(undefined);\nassertThat(calls[0].params.transaction_id).isEqualTo(undefined);\nassertThat(calls[0].params.client_dedup_id).isEqualTo(undefined);\nassertThat(calls[0].params.user_hashed_email).isEqualTo('hashed-email');\nassertThat(calls[1].command).isEqualTo('track');\nassertThat(calls[1].eventType).isEqualTo('PURCHASE');\nassertThat(calls[1].params.price).isEqualTo('42.50');\nassertThat(calls[1].params.currency).isEqualTo('CHF');\nassertThat(calls[1].params.item_ids).isEqualTo('sku-1');\nassertThat(calls[1].params.transaction_id).isEqualTo('order-1');\nassertThat(calls[1].params.client_dedup_id).isEqualTo('dedup-1');\nassertThat(calls[2].command).isEqualTo('init');\nassertThat(calls[2].params.price).isEqualTo(undefined);\nassertThat(calls[3].command).isEqualTo('track');\nassertThat(calls[3].eventType).isEqualTo('PAGE_VIEW');\nassertThat(calls[3].params.price).isEqualTo(undefined);\nassertThat(calls[3].params.transaction_id).isEqualTo(undefined);"
+- name: "Table event fields stay in init"
+  code: "var pixelId = '00000000-0000-0000-0000-000000000000';\nvar calls = [];\nmock('copyFromWindow', function(key) {\n  if (key === 'snaptr') {\n    return function(command, id, eventTypeOrParams, eventParams) {\n      calls.push({\n        command: command,\n        pixelId: id,\n        eventType: command === 'track' ? eventTypeOrParams : undefined,\n        params: command === 'init' ? eventTypeOrParams : eventParams\n      });\n    };\n  }\n});\nmock('createQueue', function() {});\nmock('setInWindow', function() {});\nmock('getUrl', function() { return 'https://example.com/product'; });\n\nrunCode({\n  pixel_id: pixelId,\n  event_type: 'VIEW_CONTENT',\n  price: '10',\n  additional_init_data: [{key: 'currency', value: 'CHF'}]\n});\n\nassertThat(calls.length).isEqualTo(2);\nassertThat(calls[0].params.currency).isEqualTo('CHF');\nassertThat(calls[0].params.price).isEqualTo(undefined);\nassertThat(calls[1].params.price).isEqualTo('10');"
+- name: "Setup-only tag keeps event fields in init"
+  code: "var pixelId = '00000000-0000-0000-0000-000000000000';\nvar calls = [];\nmock('copyFromWindow', function(key) {\n  if (key === 'snaptr') {\n    return function(command, id, eventTypeOrParams, eventParams) {\n      calls.push({\n        command: command,\n        pixelId: id,\n        eventType: command === 'track' ? eventTypeOrParams : undefined,\n        params: command === 'init' ? eventTypeOrParams : eventParams\n      });\n    };\n  }\n});\nmock('createQueue', function() {});\nmock('setInWindow', function() {});\nmock('getUrl', function() { return 'https://example.com/product'; });\n\nrunCode({pixel_id: pixelId, currency: 'CHF'});\n\nassertThat(calls.length).isEqualTo(1);\nassertThat(calls[0].command).isEqualTo('init');\nassertThat(calls[0].params.currency).isEqualTo('CHF');"
 
 
 
