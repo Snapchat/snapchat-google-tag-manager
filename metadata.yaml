@@ -1,6 +1,10 @@
 homepage: "https://forbusiness.snapchat.com"
 documentation: "https://businesshelp.snapchat.com/en-US/a/formatting-pixel"
 versions:
+  - sha: 9a359bcdb710cf9052e514ee8044e491844676d2
+    changeNotes: |-
+      For tags with an Event Type, these fields now apply only to that tag's event: price, currency, item_ids, item_category, number_items, transaction_id, client_dedup_id, description, level, search_string, sign_up_method, success, and payment_info_available. Later events for the same pixel on the page no longer inherit them.
+      If you rely on this carry-over, move those values into Additional Initialization Data before you publish the updated container. Values set there still apply to later events on the page. Setup-only tags (no Event Type) still send these fields as initialization data. Custom conversions that depend on inherited values may count fewer events unless you keep those defaults.
   - sha: 424dadb3bef39deca5724bd4f3557c5a09c3fe26
     changeNotes: |-
       Report tag failure when the Pixel ID is empty at runtime, such as from an unset variable. Later Snap tags on the same page still load Pixel JS and send events.
